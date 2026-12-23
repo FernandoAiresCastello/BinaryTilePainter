@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Binary Tile Editor</title>
-<meta name="claude:search" content="An 8x8 black and white pixel editor. Draw with the left mouse button, erase with the right, and copy the rows as hexadecimal bytes or binary digits. Also a tile, glyph or bitmap font byte editor.">
+<meta name="claude:search" content="Binary Tile Editor, an 8×8 black and white pixel editor. Draw with the left mouse button, erase with the right, and read or type the rows as hexadecimal bytes or binary digits. Also a tile, glyph or bitmap font byte editor.">
 <style>
   :root {
     color-scheme: light;
@@ -25,10 +25,10 @@
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 system-ui, sans-serif; }
-  #title { text-align: center; }
   main { width: min(100% - 32px, 420px); margin: 0 auto; padding: 24px 0; display: grid; gap: 14px; }
   h1 { margin: 0; font-size: 1.3rem; }
   p { margin: 0; }
+  h1, p { text-align: center; }
   #grid {
     display: grid; grid-template-columns: repeat(8, 1fr); gap: 1px;
     background: var(--line); border: 1px solid var(--line);
@@ -54,22 +54,19 @@
 </head>
 <body>
 <main>
-  <div id="title">
-    <h1>Binary Tile Editor</h1>
-    <br>
-    <p>Left button paints black (1), right button paints white (0).</p>
-  </div>
+  <h1>Binary Tile Editor</h1>
+  <p>Left button paints black, right button paints white.</p>
   <div id="grid" role="img" aria-label="8 by 8 drawing grid"></div>
+  <label>Hexadecimal
+    <textarea id="hex" rows="1" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+  </label>
+  <label>Binary
+    <textarea id="bin" rows="2" spellcheck="false" inputmode="numeric" autocomplete="off"></textarea>
+  </label>
   <div class="buttons">
     <button type="button" id="clear">Clear</button>
     <button type="button" id="invert">Invert</button>
   </div>
-  <label>Hexadecimal
-    <textarea id="hex" rows="1" readonly spellcheck="false"></textarea>
-  </label>
-  <label>Binary
-    <textarea id="bin" rows="2" readonly spellcheck="false"></textarea>
-  </label>
 </main>
 
 <script>
@@ -85,15 +82,49 @@
     return cell;
   });
 
-  function render() {
+  // source is the field being typed in, which is left as it is
+  function render(source) {
     cells.forEach((cell, i) => cell.classList.toggle('on', pixels[i] === 1));
     const bits = pixels.join('');
-    binField.value = bits;
+    if (source !== binField) binField.value = bits;
     // One byte per row, leftmost pixel is the most significant bit
-    hexField.value = bits.match(/.{8}/g)
-      .map(row => parseInt(row, 2).toString(16).padStart(2, '0'))
-      .join('');
+    if (source !== hexField) {
+      hexField.value = bits.match(/.{8}/g)
+        .map(row => parseInt(row, 2).toString(16).padStart(2, '0'))
+        .join('');
+    }
   }
+
+  // Drop invalid characters and extra length, keeping the caret in place
+  function sanitize(field, invalid, maxLength) {
+    const clean = text => text.toLowerCase().replace(invalid, '');
+    const value = clean(field.value).slice(0, maxLength);
+    if (value !== field.value) {
+      const caret = Math.min(clean(field.value.slice(0, field.selectionStart)).length, value.length);
+      field.value = value;
+      field.setSelectionRange(caret, caret);
+    }
+    return value;
+  }
+
+  // Missing digits count as white pixels
+  function load(bits, source) {
+    pixels.forEach((_, i) => pixels[i] = bits[i] === '1' ? 1 : 0);
+    render(source);
+  }
+
+  hexField.addEventListener('input', () => {
+    const hex = sanitize(hexField, /[^0-9a-f]/g, 16);
+    const bits = [...hex].map(d => parseInt(d, 16).toString(2).padStart(4, '0')).join('');
+    load(bits, hexField);
+  });
+  binField.addEventListener('input', () => {
+    load(sanitize(binField, /[^01]/g, 64), binField);
+  });
+
+  // On leaving a field, fill it out to its full length
+  hexField.addEventListener('blur', () => render());
+  binField.addEventListener('blur', () => render());
 
   let stroke = null; // { pointerId, color, last: {x, y} }
 
