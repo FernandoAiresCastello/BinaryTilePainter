@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Binary Tile Editor</title>
+<meta name="claude:search" content="An 8x8 black and white pixel editor. Draw with the left mouse button, erase with the right, and copy the rows as hexadecimal bytes or binary digits. Also a tile, glyph or bitmap font byte editor.">
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #dfe5e8; --ink: #17232b; --line: #8a9aa5; --field: #f7f9fa; --focus: #1667d9;
+    box-sizing: border-box;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #131b21; --ink: #e3ebf0; --line: #5b6d79; --field: #1d2830; --focus: #6aa9ff;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #131b21; --ink: #e3ebf0; --line: #5b6d79; --field: #1d2830; --focus: #6aa9ff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 system-ui, sans-serif; }
+  #title { text-align: center; }
+  main { width: min(100% - 32px, 420px); margin: 0 auto; padding: 24px 0; display: grid; gap: 14px; }
+  h1 { margin: 0; font-size: 1.3rem; }
+  p { margin: 0; }
+  #grid {
+    display: grid; grid-template-columns: repeat(8, 1fr); gap: 1px;
+    background: var(--line); border: 1px solid var(--line);
+    aspect-ratio: 1; grid-template-rows: repeat(8, 1fr);
+    touch-action: none; user-select: none; cursor: crosshair;
+  }
+  .cell { background: #fff; }
+  .cell.on { background: #000; }
+  label { display: grid; gap: 4px; }
+  textarea, button {
+    font: inherit; color: var(--ink); background: var(--field);
+    border: 1px solid var(--line); border-radius: 4px;
+  }
+  textarea {
+    width: 100%; padding: 8px; resize: none;
+    font-family: ui-monospace, Consolas, monospace; word-break: break-all;
+  }
+  .buttons { display: flex; gap: 10px; }
+  button { flex: 1; padding: 10px; cursor: pointer; }
+  button:hover { border-color: var(--ink); }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <div id="title">
+    <h1>Binary Tile Editor</h1>
+    <br>
+    <p>Left button paints black (1), right button paints white (0).</p>
+  </div>
+  <div id="grid" role="img" aria-label="8 by 8 drawing grid"></div>
+  <div class="buttons">
+    <button type="button" id="clear">Clear</button>
+    <button type="button" id="invert">Invert</button>
+  </div>
+  <label>Hexadecimal
+    <textarea id="hex" rows="1" readonly spellcheck="false"></textarea>
+  </label>
+  <label>Binary
+    <textarea id="bin" rows="2" readonly spellcheck="false"></textarea>
+  </label>
+</main>
+
+<script>
+  const SIZE = 8;
+  const grid = document.getElementById('grid');
+  const hexField = document.getElementById('hex');
+  const binField = document.getElementById('bin');
+  const pixels = new Array(SIZE * SIZE).fill(0); // row-major, 1 = black
+  const cells = pixels.map(() => {
+    const cell = document.createElement('div');
+    cell.className = 'cell';
+    grid.appendChild(cell);
+    return cell;
+  });
+
+  function render() {
+    cells.forEach((cell, i) => cell.classList.toggle('on', pixels[i] === 1));
+    const bits = pixels.join('');
+    binField.value = bits;
+    // One byte per row, leftmost pixel is the most significant bit
+    hexField.value = bits.match(/.{8}/g)
+      .map(row => parseInt(row, 2).toString(16).padStart(2, '0'))
+      .join('');
+  }
+
+  let stroke = null; // { pointerId, color, last: {x, y} }
+
+  function cellAt(event) {
+    const r = grid.getBoundingClientRect();
+    return {
+      x: Math.floor((event.clientX - r.left) / r.width * SIZE),
+      y: Math.floor((event.clientY - r.top) / r.height * SIZE)
+    };
+  }
+
+  // Fill every cell between two points, so fast mouse moves leave no gaps
+  function paintLine(from, to, color) {
+    const steps = Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y), 1);
+    for (let s = 0; s <= steps; s++) {
+      const x = Math.round(from.x + (to.x - from.x) * s / steps);
+      const y = Math.round(from.y + (to.y - from.y) * s / steps);
+      if (x >= 0 && x < SIZE && y >= 0 && y < SIZE) pixels[y * SIZE + x] = color;
+    }
+    render();
+  }
+
+  grid.addEventListener('pointerdown', e => {
+    if (stroke || (e.button !== 0 && e.button !== 2)) return;
+    e.preventDefault();
+    const point = cellAt(e);
+    stroke = { pointerId: e.pointerId, color: e.button === 0 ? 1 : 0, last: point };
+    grid.setPointerCapture(e.pointerId);
+    paintLine(point, point, stroke.color);
+  });
+
+  grid.addEventListener('pointermove', e => {
+    if (!stroke || e.pointerId !== stroke.pointerId) return;
+    const point = cellAt(e);
+    paintLine(stroke.last, point, stroke.color);
+    stroke.last = point;
+  });
+
+  const endStroke = e => {
+    if (stroke && e.pointerId === stroke.pointerId) stroke = null;
+  };
+  grid.addEventListener('pointerup', endStroke);
+  grid.addEventListener('pointercancel', endStroke);
+  grid.addEventListener('lostpointercapture', endStroke);
+  grid.addEventListener('contextmenu', e => e.preventDefault());
+
+  document.getElementById('clear').addEventListener('click', () => {
+    pixels.fill(0);
+    render();
+  });
+  document.getElementById('invert').addEventListener('click', () => {
+    pixels.forEach((p, i) => pixels[i] = p ^ 1);
+    render();
+  });
+
+  render();
+</script>
+</body>
+</html>
