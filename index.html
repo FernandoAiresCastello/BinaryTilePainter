@@ -37,6 +37,22 @@
   button:hover { border-color: var(--ink); }
   #clear, #wipe { background: color-mix(in srgb, #e0352b 14%, var(--field)); border-color: color-mix(in srgb, #e0352b 35%, var(--line)); }
   #clear:hover, #wipe:hover { border-color: var(--ink); }
+  /* help icon and its popup balloon */
+  .title { position: relative; display: flex; align-items: center; gap: 6px; }
+  .help {
+    width: 18px; height: 18px; border: 1px solid var(--line); border-radius: 50%;
+    display: inline-grid; place-items: center; font-size: 12px; cursor: help;
+  }
+  .tip {
+    display: none; position: absolute; top: calc(100% + 8px); left: 0; z-index: 20; width: 220px;
+    padding: 8px 10px; background: var(--field); border: 1px solid var(--line); border-radius: 6px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+  }
+  .help:hover + .tip, .help:focus + .tip { display: block; }
+  div.field { display: grid; gap: 4px; }
+  .caption { display: flex; align-items: center; gap: 6px; }
+  .copy { display: inline-grid; place-items: center; padding: 3px; border: 0; background: none; }
+  button:disabled { opacity: 0.5; cursor: default; }
   :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   #grid {
     display: grid; grid-template: repeat(8, 1fr) / repeat(8, 1fr); flex: none;
@@ -53,9 +69,8 @@
   .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .side .row button { flex: 1; }
   .color { display: grid; grid-template-columns: 1fr 36px; gap: 6px; }
-  .color span { grid-column: 1 / -1; }
+  .color .caption { grid-column: 1 / -1; }
   .color i { border: 1px solid var(--line); border-radius: 4px; }
-  .color.active input { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
   #spectrum { width: 100%; height: 200px; flex: none; border: 1px solid var(--line); cursor: crosshair; touch-action: none; }
   #stage { flex: 1; min-height: 0; position: relative; background: #fff; border: 1px solid var(--line); }
   #canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
@@ -73,8 +88,7 @@
 <body>
 <main>
   <section class="side">
-    <h2>Tile editor</h2>
-    <p>Left button paints black, right button paints white.</p>
+    <div class="title"><h2>Tile editor</h2><span class="help" tabindex="0" aria-label="Help" aria-describedby="tip-editor">?</span><span class="tip" role="tooltip" id="tip-editor">Left button paints black, right button paints white.</span></div>
     <div id="grid" role="img" aria-label="8 by 8 tile"></div>
     <div class="row">
       <button type="button" id="fliph">Flip-H</button>
@@ -92,29 +106,33 @@
       <button type="button" id="invert">Invert</button>
       <button type="button" id="clear">Clear tile</button>
     </div>
-    <label class="field">Hexadecimal
+    <div class="field">
+      <div class="caption"><label for="hex">Hexadecimal</label><button type="button" class="copy" data-copy="hex" title="Copy" aria-label="Copy hexadecimal"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1"/><path d="M10.5 3.5v-1h-8v8h1"/></svg></button></div>
       <textarea id="hex" rows="1" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
-    </label>
-    <label class="field">Binary
+    </div>
+    <div class="field">
+      <div class="caption"><label for="bin">Binary</label><button type="button" class="copy" data-copy="bin" title="Copy" aria-label="Copy binary"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1"/><path d="M10.5 3.5v-1h-8v8h1"/></svg></button></div>
       <textarea id="bin" rows="3" spellcheck="false" inputmode="numeric" autocomplete="off"></textarea>
-    </label>
+    </div>
   </section>
 
   <section class="side">
-    <h2>Colors</h2>
-    <label class="field color active"><span>Foreground (black pixels)</span>
+    <div class="title"><h2>Colors</h2><span class="help" tabindex="0" aria-label="Help" aria-describedby="tip-colors">?</span><span class="tip" role="tooltip" id="tip-colors">Left button sets the foreground, right button sets the background.</span></div>
+    <div class="field color">
+      <div class="caption"><label for="fg">Foreground (black pixels)</label><button type="button" class="copy" data-copy="fg" title="Copy" aria-label="Copy foreground color"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1"/><path d="M10.5 3.5v-1h-8v8h1"/></svg></button></div>
       <input type="text" id="fg" value="#000000" spellcheck="false" autocomplete="off"><i></i>
-    </label>
-    <label class="field color"><span>Background (white pixels)</span>
+    </div>
+    <div class="field color">
+      <div class="caption"><label for="bg">Background (white pixels)</label><button type="button" class="copy" data-copy="bg" title="Copy" aria-label="Copy background color"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1"/><path d="M10.5 3.5v-1h-8v8h1"/></svg></button></div>
       <input type="text" id="bg" value="#FFFFFF" spellcheck="false" autocomplete="off"><i></i>
-    </label>
-    <p>Left button sets the highlighted field, right button sets the background.</p>
+    </div>
+    <button type="button" id="swap">Swap colors</button>
     <canvas id="spectrum" width="256" height="200" aria-label="Color spectrum"></canvas>
   </section>
 
   <section class="paint">
     <div class="row">
-      <h2>Canvas</h2>
+      <div class="title"><h2>Canvas</h2><span class="help" tabindex="0" aria-label="Help" aria-describedby="tip-canvas">?</span><span class="tip" role="tooltip" id="tip-canvas">Left button draws the tile, right button copies a tile and its colors, or resets the editor on an empty cell, middle button deletes a tile.</span></div>
       <label><input type="checkbox" id="lines" checked> Grid lines</label>
       <label><input type="checkbox" id="sublines" checked> Subgrid lines</label>
       <label>Pixel size
@@ -122,9 +140,9 @@
       </label>
       <label>Sub-grid width <input type="number" id="subw" min="0" step="1" value="11"></label>
       <label>Sub-grid height <input type="number" id="subh" min="0" step="1" value="11"></label>
+      <button type="button" id="download">Download PNG</button>
       <button type="button" id="wipe">Clear canvas</button>
     </div>
-    <p>Left button draws the tile, right button copies a tile and its colors, or resets the editor on an empty cell.</p>
     <div id="stage"><canvas id="canvas" aria-label="Tile canvas"></canvas></div>
   </section>
 </main>
@@ -151,7 +169,7 @@
   function dragPaint(element, cellAt, begin) {
     let stroke = null;
     element.addEventListener('pointerdown', e => {
-      if (stroke || (e.button !== 0 && e.button !== 2)) return;
+      if (stroke || e.button > 2 || e.button < 0) return; // left, middle, right
       e.preventDefault();
       const plot = begin(e.button, cellAt(e));
       if (!plot) return;
@@ -219,11 +237,11 @@
       x: Math.floor((e.clientX - r.left) / r.width * SIZE),
       y: Math.floor((e.clientY - r.top) / r.height * SIZE)
     };
-  }, button => ({ x, y }) => {
+  }, button => button !== 1 && (({ x, y }) => {
     if (x < 0 || y < 0 || x >= SIZE || y >= SIZE) return;
     pixels[y * SIZE + x] = button === 0 ? 1 : 0;
     render();
-  });
+  }));
 
   $('clear').addEventListener('click', () => { pixels.fill(0); render(); });
   $('invert').addEventListener('click', () => {
@@ -249,11 +267,26 @@
     render();
   }));
 
+  // ---------- Copy to clipboard ----------
+
+  document.querySelectorAll('.copy').forEach(button => {
+    button.addEventListener('click', async () => {
+      const field = $(button.dataset.copy);
+      try {
+        await navigator.clipboard.writeText(field.value);
+      } catch {
+        // fallback for browsers that block the Clipboard API
+        field.select();
+        document.execCommand('copy');
+        button.focus();
+      }
+    });
+  });
+
   // ---------- Colors ----------
 
   const colorFields = [$('fg'), $('bg')];
   const colors = { fg: '#000000', bg: '#FFFFFF' }; // last complete values
-  let activeField = colorFields[0];
 
   function setColor(field, value) {
     colors[field.id] = value;
@@ -262,10 +295,6 @@
 
   colorFields.forEach(field => {
     setColor(field, field.value);
-    field.addEventListener('focus', () => {
-      activeField = field;
-      colorFields.forEach(f => f.parentElement.classList.toggle('active', f === field));
-    });
     field.addEventListener('input', () => {
       const value = sanitize(field, t => {
         const digits = t.replace(/[^0-9a-f]/gi, '').slice(0, 6).toUpperCase();
@@ -275,6 +304,14 @@
     });
     // An incomplete value reverts to the last valid color
     field.addEventListener('blur', () => field.value = colors[field.id]);
+  });
+
+  $('swap').addEventListener('click', () => {
+    const values = [colors.bg, colors.fg];
+    colorFields.forEach((field, i) => {
+      field.value = values[i];
+      setColor(field, values[i]);
+    });
   });
 
   const spectrum = $('spectrum');
@@ -309,11 +346,11 @@
   spectrum.addEventListener('pointerdown', e => {
     if (e.button !== 0 && e.button !== 2) return;
     spectrum.setPointerCapture(e.pointerId);
-    pick(e, e.button === 2 ? $('bg') : activeField);
+    pick(e, e.button === 2 ? $('bg') : $('fg'));
   });
   spectrum.addEventListener('pointermove', e => {
     if (e.buttons & 2) pick(e, $('bg'));
-    else if (e.buttons & 1) pick(e, activeField);
+    else if (e.buttons & 1) pick(e, $('fg'));
   });
 
   // ---------- Canvas ----------
@@ -390,10 +427,49 @@
     }
     return ({ x, y }) => {
       if (x < 0 || y < 0 || x * px * SIZE >= canvas.width || y * px * SIZE >= canvas.height) return;
-      tiles.set(`${x},${y}`, { pixels: pixels.slice(), fg: colors.fg, bg: colors.bg });
+      if (button === 1) tiles.delete(`${x},${y}`);
+      else tiles.set(`${x},${y}`, { pixels: pixels.slice(), fg: colors.fg, bg: colors.bg });
       drawCell(x, y);
     };
   });
+
+  // stops the browser's middle-click autoscroll
+  canvas.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });
+  // Export the top-left sub-grid cell at the chosen pixel size, without grid lines.
+  // Drawn from the tile data, so parts outside the window are included too.
+  $('download').addEventListener('click', () => {
+    const w = subSize('subw'), h = subSize('subh'), scale = Number($('scale').value);
+    if (!w || !h) return;
+    const image = document.createElement('canvas');
+    image.width = w * SIZE * scale;
+    image.height = h * SIZE * scale;
+    const out = image.getContext('2d');
+    out.fillStyle = '#ffffff';
+    out.fillRect(0, 0, image.width, image.height);
+    for (let ty = 0; ty < h; ty++) {
+      for (let tx = 0; tx < w; tx++) {
+        const tile = tiles.get(`${tx},${ty}`);
+        if (!tile) continue;
+        tile.pixels.forEach((on, i) => {
+          out.fillStyle = on ? tile.fg : tile.bg;
+          out.fillRect((tx * SIZE + i % SIZE) * scale, (ty * SIZE + Math.floor(i / SIZE)) * scale, scale, scale);
+        });
+      }
+    }
+    image.toBlob(blob => {
+      if (!blob) return; // sub-grid too large for the browser
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = 'binary-tiles.png';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    }, 'image/png');
+  });
+
+  // there is no sub-grid cell to export when either size is 0
+  ['subw', 'subh'].forEach(id => $(id).addEventListener('input', () => {
+    $('download').disabled = !subSize('subw') || !subSize('subh');
+  }));
 
   $('lines').addEventListener('change', redraw);
   $('sublines').addEventListener('change', redraw);
