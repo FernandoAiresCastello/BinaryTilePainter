@@ -2,84 +2,187 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Binary Tile Editor</title>
-<meta name="claude:search" content="Binary Tile Editor, an 8×8 black and white pixel editor. Draw with the left mouse button, erase with the right, and read or type the rows as hexadecimal bytes or binary digits. Also a tile, glyph or bitmap font byte editor.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Binary Tile Painter</title>
 <style>
   :root {
     color-scheme: light;
     --bg: #dfe5e8; --ink: #17232b; --line: #8a9aa5; --field: #f7f9fa; --focus: #1667d9;
-    box-sizing: border-box;
-    padding-top: env(safe-area-inset-top, 0px);
-    padding-bottom: env(safe-area-inset-bottom, 0px);
   }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
+    :root {
       color-scheme: dark;
       --bg: #131b21; --ink: #e3ebf0; --line: #5b6d79; --field: #1d2830; --focus: #6aa9ff;
     }
   }
-  :root[data-theme="dark"] {
-    color-scheme: dark;
-    --bg: #131b21; --ink: #e3ebf0; --line: #5b6d79; --field: #1d2830; --focus: #6aa9ff;
-  }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 system-ui, sans-serif; }
-  main { width: min(100% - 32px, 420px); margin: 0 auto; padding: 24px 0; display: grid; gap: 14px; }
-  h1 { margin: 0; font-size: 1.3rem; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.4 system-ui, sans-serif; }
+  main { height: 100%; display: grid; grid-template-columns: 260px 257px minmax(240px, 1fr); gap: 16px; padding: 16px; }
+  section { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+  .side { overflow: auto; }
+  /* thin, dim dividers between panels */
+  section + section { border-left: 1px solid color-mix(in srgb, var(--line) 50%, transparent); padding-left: 16px; }
+  h2 { margin: 0; font-size: 1.05rem; }
   p { margin: 0; }
-  h1, p { text-align: center; }
+  label.field { display: grid; gap: 4px; }
+  input[type=text], input[type=number], textarea, button, select {
+    font: inherit; color: var(--ink); background: var(--field);
+    border: 1px solid var(--line); border-radius: 4px; padding: 7px;
+  }
+  input[type=text], textarea { width: 100%; font-family: ui-monospace, Consolas, monospace; }
+  input[type=number] { width: 70px; }
+  textarea { resize: none; word-break: break-all; }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--ink); }
+  #clear, #wipe { background: color-mix(in srgb, #e0352b 14%, var(--field)); border-color: color-mix(in srgb, #e0352b 35%, var(--line)); }
+  #clear:hover, #wipe:hover { border-color: var(--ink); }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   #grid {
-    display: grid; grid-template-columns: repeat(8, 1fr); gap: 1px;
-    background: var(--line); border: 1px solid var(--line);
-    aspect-ratio: 1; grid-template-rows: repeat(8, 1fr);
+    display: grid; grid-template: repeat(8, 1fr) / repeat(8, 1fr); flex: none;
+    border: 1px solid var(--line); aspect-ratio: 1;
     touch-action: none; user-select: none; cursor: crosshair;
   }
-  .cell { background: #fff; }
+  .cell { background: #fff; position: relative; }
+  /* same 70% transparent lines as the canvas, drawn over the pixels */
+  .cell::after {
+    content: ""; position: absolute; inset: 0;
+    border-top: 1px solid rgba(128, 128, 128, 0.3); border-left: 1px solid rgba(128, 128, 128, 0.3);
+  }
   .cell.on { background: #000; }
-  label { display: grid; gap: 4px; }
-  textarea, button {
-    font: inherit; color: var(--ink); background: var(--field);
-    border: 1px solid var(--line); border-radius: 4px;
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .side .row button { flex: 1; }
+  .color { display: grid; grid-template-columns: 1fr 36px; gap: 6px; }
+  .color span { grid-column: 1 / -1; }
+  .color i { border: 1px solid var(--line); border-radius: 4px; }
+  .color.active input { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
+  #spectrum { width: 100%; height: 200px; flex: none; border: 1px solid var(--line); cursor: crosshair; touch-action: none; }
+  #stage { flex: 1; min-height: 0; position: relative; background: #fff; border: 1px solid var(--line); }
+  #canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
+  @media (max-width: 800px) {
+    main { height: auto; grid-template-columns: 1fr 1fr; }
+    .paint { grid-column: 1 / -1; height: 80vh; border-left: 0; padding-left: 0; border-top: 1px solid color-mix(in srgb, var(--line) 50%, transparent); padding-top: 16px; }
+    .side { overflow: visible; }
   }
-  textarea {
-    width: 100%; padding: 8px; resize: none;
-    font-family: ui-monospace, Consolas, monospace; word-break: break-all;
+  @media (max-width: 520px) {
+    main { grid-template-columns: 1fr; }
+    section + section { border-left: 0; padding: 16px 0 0; border-top: 1px solid color-mix(in srgb, var(--line) 50%, transparent); }
   }
-  .buttons { display: flex; gap: 10px; }
-  button { flex: 1; padding: 10px; cursor: pointer; }
-  button:hover { border-color: var(--ink); }
-  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Binary Tile Editor</h1>
-  <p>Left button paints black, right button paints white.</p>
-  <div id="grid" role="img" aria-label="8 by 8 drawing grid"></div>
-  <label>Hexadecimal
-    <textarea id="hex" rows="1" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
-  </label>
-  <label>Binary
-    <textarea id="bin" rows="2" spellcheck="false" inputmode="numeric" autocomplete="off"></textarea>
-  </label>
-  <div class="buttons">
-    <button type="button" id="clear">Clear</button>
-    <button type="button" id="invert">Invert</button>
-  </div>
+  <section class="side">
+    <h2>Tile editor</h2>
+    <p>Left button paints black, right button paints white.</p>
+    <div id="grid" role="img" aria-label="8 by 8 tile"></div>
+    <div class="row">
+      <button type="button" id="fliph">Flip-H</button>
+      <button type="button" id="flipv">Flip-V</button>
+    </div>
+    <div class="row">
+      <button type="button" id="up">Shift up</button>
+      <button type="button" id="down">Shift down</button>
+    </div>
+    <div class="row">
+      <button type="button" id="left">Shift left</button>
+      <button type="button" id="right">Shift right</button>
+    </div>
+    <div class="row">
+      <button type="button" id="invert">Invert</button>
+      <button type="button" id="clear">Clear tile</button>
+    </div>
+    <label class="field">Hexadecimal
+      <textarea id="hex" rows="1" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+    </label>
+    <label class="field">Binary
+      <textarea id="bin" rows="3" spellcheck="false" inputmode="numeric" autocomplete="off"></textarea>
+    </label>
+  </section>
+
+  <section class="side">
+    <h2>Colors</h2>
+    <label class="field color active"><span>Foreground (black pixels)</span>
+      <input type="text" id="fg" value="#000000" spellcheck="false" autocomplete="off"><i></i>
+    </label>
+    <label class="field color"><span>Background (white pixels)</span>
+      <input type="text" id="bg" value="#FFFFFF" spellcheck="false" autocomplete="off"><i></i>
+    </label>
+    <p>Left button sets the highlighted field, right button sets the background.</p>
+    <canvas id="spectrum" width="256" height="200" aria-label="Color spectrum"></canvas>
+  </section>
+
+  <section class="paint">
+    <div class="row">
+      <h2>Canvas</h2>
+      <label><input type="checkbox" id="lines" checked> Grid lines</label>
+      <label><input type="checkbox" id="sublines" checked> Subgrid lines</label>
+      <label>Pixel size
+        <select id="scale"><option>2</option><option>3</option><option selected>4</option><option>6</option><option>8</option></select>
+      </label>
+      <label>Sub-grid width <input type="number" id="subw" min="0" step="1" value="11"></label>
+      <label>Sub-grid height <input type="number" id="subh" min="0" step="1" value="11"></label>
+      <button type="button" id="wipe">Clear canvas</button>
+    </div>
+    <p>Left button draws the tile, right button copies a tile and its colors, or resets the editor on an empty cell.</p>
+    <div id="stage"><canvas id="canvas" aria-label="Tile canvas"></canvas></div>
+  </section>
 </main>
 
 <script>
+  const $ = id => document.getElementById(id);
   const SIZE = 8;
-  const grid = document.getElementById('grid');
-  const hexField = document.getElementById('hex');
-  const binField = document.getElementById('bin');
+  const grid = $('grid'), hexField = $('hex'), binField = $('bin');
+
+  // ---------- Shared helpers ----------
+
+  // Keep the caret in place while removing characters a field does not accept
+  function sanitize(field, clean) {
+    const value = clean(field.value);
+    if (value !== field.value) {
+      const caret = Math.min(clean(field.value.slice(0, field.selectionStart)).length, value.length);
+      field.value = value;
+      field.setSelectionRange(caret, caret);
+    }
+    return value;
+  }
+
+  // Drag painting: calls plot() on every cell between two points, so no gaps
+  function dragPaint(element, cellAt, begin) {
+    let stroke = null;
+    element.addEventListener('pointerdown', e => {
+      if (stroke || (e.button !== 0 && e.button !== 2)) return;
+      e.preventDefault();
+      const plot = begin(e.button, cellAt(e));
+      if (!plot) return;
+      stroke = { id: e.pointerId, plot, last: cellAt(e) };
+      element.setPointerCapture(e.pointerId);
+      plot(stroke.last);
+    });
+    element.addEventListener('pointermove', e => {
+      if (!stroke || e.pointerId !== stroke.id) return;
+      const to = cellAt(e), from = stroke.last;
+      const steps = Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y), 1);
+      for (let s = 1; s <= steps; s++) {
+        stroke.plot({
+          x: Math.round(from.x + (to.x - from.x) * s / steps),
+          y: Math.round(from.y + (to.y - from.y) * s / steps)
+        });
+      }
+      stroke.last = to;
+    });
+    const end = e => { if (stroke && e.pointerId === stroke.id) stroke = null; };
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => element.addEventListener(t, end));
+    element.addEventListener('contextmenu', e => e.preventDefault());
+  }
+
+  // ---------- Tile editor ----------
+
   const pixels = new Array(SIZE * SIZE).fill(0); // row-major, 1 = black
   const cells = pixels.map(() => {
     const cell = document.createElement('div');
     cell.className = 'cell';
-    grid.appendChild(cell);
-    return cell;
+    return grid.appendChild(cell);
   });
 
   // source is the field being typed in, which is left as it is
@@ -87,24 +190,11 @@
     cells.forEach((cell, i) => cell.classList.toggle('on', pixels[i] === 1));
     const bits = pixels.join('');
     if (source !== binField) binField.value = bits;
-    // One byte per row, leftmost pixel is the most significant bit
     if (source !== hexField) {
+      // One byte per row, leftmost pixel is the most significant bit
       hexField.value = bits.match(/.{8}/g)
-        .map(row => parseInt(row, 2).toString(16).padStart(2, '0'))
-        .join('');
+        .map(row => parseInt(row, 2).toString(16).padStart(2, '0')).join('');
     }
-  }
-
-  // Drop invalid characters and extra length, keeping the caret in place
-  function sanitize(field, invalid, maxLength) {
-    const clean = text => text.toLowerCase().replace(invalid, '');
-    const value = clean(field.value).slice(0, maxLength);
-    if (value !== field.value) {
-      const caret = Math.min(clean(field.value.slice(0, field.selectionStart)).length, value.length);
-      field.value = value;
-      field.setSelectionRange(caret, caret);
-    }
-    return value;
   }
 
   // Missing digits count as white pixels
@@ -114,71 +204,202 @@
   }
 
   hexField.addEventListener('input', () => {
-    const hex = sanitize(hexField, /[^0-9a-f]/g, 16);
-    const bits = [...hex].map(d => parseInt(d, 16).toString(2).padStart(4, '0')).join('');
-    load(bits, hexField);
+    const hex = sanitize(hexField, t => t.toLowerCase().replace(/[^0-9a-f]/g, '').slice(0, 16));
+    load([...hex].map(d => parseInt(d, 16).toString(2).padStart(4, '0')).join(''), hexField);
   });
   binField.addEventListener('input', () => {
-    load(sanitize(binField, /[^01]/g, 64), binField);
+    load(sanitize(binField, t => t.replace(/[^01]/g, '').slice(0, 64)), binField);
   });
-
-  // On leaving a field, fill it out to its full length
   hexField.addEventListener('blur', () => render());
   binField.addEventListener('blur', () => render());
 
-  let stroke = null; // { pointerId, color, last: {x, y} }
-
-  function cellAt(event) {
+  dragPaint(grid, e => {
     const r = grid.getBoundingClientRect();
     return {
-      x: Math.floor((event.clientX - r.left) / r.width * SIZE),
-      y: Math.floor((event.clientY - r.top) / r.height * SIZE)
+      x: Math.floor((e.clientX - r.left) / r.width * SIZE),
+      y: Math.floor((e.clientY - r.top) / r.height * SIZE)
     };
-  }
-
-  // Fill every cell between two points, so fast mouse moves leave no gaps
-  function paintLine(from, to, color) {
-    const steps = Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y), 1);
-    for (let s = 0; s <= steps; s++) {
-      const x = Math.round(from.x + (to.x - from.x) * s / steps);
-      const y = Math.round(from.y + (to.y - from.y) * s / steps);
-      if (x >= 0 && x < SIZE && y >= 0 && y < SIZE) pixels[y * SIZE + x] = color;
-    }
-    render();
-  }
-
-  grid.addEventListener('pointerdown', e => {
-    if (stroke || (e.button !== 0 && e.button !== 2)) return;
-    e.preventDefault();
-    const point = cellAt(e);
-    stroke = { pointerId: e.pointerId, color: e.button === 0 ? 1 : 0, last: point };
-    grid.setPointerCapture(e.pointerId);
-    paintLine(point, point, stroke.color);
-  });
-
-  grid.addEventListener('pointermove', e => {
-    if (!stroke || e.pointerId !== stroke.pointerId) return;
-    const point = cellAt(e);
-    paintLine(stroke.last, point, stroke.color);
-    stroke.last = point;
-  });
-
-  const endStroke = e => {
-    if (stroke && e.pointerId === stroke.pointerId) stroke = null;
-  };
-  grid.addEventListener('pointerup', endStroke);
-  grid.addEventListener('pointercancel', endStroke);
-  grid.addEventListener('lostpointercapture', endStroke);
-  grid.addEventListener('contextmenu', e => e.preventDefault());
-
-  document.getElementById('clear').addEventListener('click', () => {
-    pixels.fill(0);
+  }, button => ({ x, y }) => {
+    if (x < 0 || y < 0 || x >= SIZE || y >= SIZE) return;
+    pixels[y * SIZE + x] = button === 0 ? 1 : 0;
     render();
   });
-  document.getElementById('invert').addEventListener('click', () => {
+
+  $('clear').addEventListener('click', () => { pixels.fill(0); render(); });
+  $('invert').addEventListener('click', () => {
     pixels.forEach((p, i) => pixels[i] = p ^ 1);
     render();
   });
+
+  // Each entry gives the old position that the pixel at (x, y) comes from
+  const transforms = {
+    fliph: (x, y) => [SIZE - 1 - x, y],
+    flipv: (x, y) => [x, SIZE - 1 - y],
+    up:    (x, y) => [x, (y + 1) % SIZE],
+    down:  (x, y) => [x, (y + SIZE - 1) % SIZE],
+    left:  (x, y) => [(x + 1) % SIZE, y],
+    right: (x, y) => [(x + SIZE - 1) % SIZE, y]
+  };
+  Object.entries(transforms).forEach(([id, from]) => $(id).addEventListener('click', () => {
+    const old = pixels.slice();
+    pixels.forEach((_, i) => {
+      const [x, y] = from(i % SIZE, Math.floor(i / SIZE));
+      pixels[i] = old[y * SIZE + x];
+    });
+    render();
+  }));
+
+  // ---------- Colors ----------
+
+  const colorFields = [$('fg'), $('bg')];
+  const colors = { fg: '#000000', bg: '#FFFFFF' }; // last complete values
+  let activeField = colorFields[0];
+
+  function setColor(field, value) {
+    colors[field.id] = value;
+    field.nextElementSibling.style.background = value;
+  }
+
+  colorFields.forEach(field => {
+    setColor(field, field.value);
+    field.addEventListener('focus', () => {
+      activeField = field;
+      colorFields.forEach(f => f.parentElement.classList.toggle('active', f === field));
+    });
+    field.addEventListener('input', () => {
+      const value = sanitize(field, t => {
+        const digits = t.replace(/[^0-9a-f]/gi, '').slice(0, 6).toUpperCase();
+        return t ? '#' + digits : '';
+      });
+      if (value.length === 7) setColor(field, value);
+    });
+    // An incomplete value reverts to the last valid color
+    field.addEventListener('blur', () => field.value = colors[field.id]);
+  });
+
+  const spectrum = $('spectrum');
+  const sctx = spectrum.getContext('2d', { willReadFrequently: true });
+  const W = spectrum.width, H = spectrum.height, GRAY = 24;
+
+  function gradient(x1, y1, stops) {
+    const g = sctx.createLinearGradient(0, 0, x1, y1);
+    stops.forEach((c, i) => g.addColorStop(i / (stops.length - 1), c));
+    return g;
+  }
+  // Hues left to right, white at the top, black at the bottom
+  sctx.fillStyle = gradient(W, 0, ['#f00', '#ff0', '#0f0', '#0ff', '#00f', '#f0f', '#f00']);
+  sctx.fillRect(0, 0, W, H - GRAY);
+  sctx.fillStyle = gradient(0, H - GRAY, ['#fff', 'rgba(255,255,255,0)', 'rgba(0,0,0,0)', '#000']);
+  sctx.fillRect(0, 0, W, H - GRAY);
+  // Gray strip
+  sctx.fillStyle = gradient(W, 0, ['#000', '#fff']);
+  sctx.fillRect(0, H - GRAY, W, GRAY);
+
+  function pick(e, field) {
+    const r = spectrum.getBoundingClientRect();
+    const at = (pos, size, max) => Math.min(max - 1, Math.max(0, Math.floor(pos / size * max)));
+    const data = sctx.getImageData(at(e.clientX - r.left, r.width, W), at(e.clientY - r.top, r.height, H), 1, 1).data;
+    const value = '#' + [...data.slice(0, 3)].map(n => n.toString(16).padStart(2, '0')).join('').toUpperCase();
+    field.value = value;
+    setColor(field, value);
+  }
+  // preventDefault keeps focus in the text field
+  spectrum.addEventListener('mousedown', e => e.preventDefault());
+  spectrum.addEventListener('contextmenu', e => e.preventDefault());
+  spectrum.addEventListener('pointerdown', e => {
+    if (e.button !== 0 && e.button !== 2) return;
+    spectrum.setPointerCapture(e.pointerId);
+    pick(e, e.button === 2 ? $('bg') : activeField);
+  });
+  spectrum.addEventListener('pointermove', e => {
+    if (e.buttons & 2) pick(e, $('bg'));
+    else if (e.buttons & 1) pick(e, activeField);
+  });
+
+  // ---------- Canvas ----------
+
+  const canvas = $('canvas'), ctx = canvas.getContext('2d');
+  const tiles = new Map(); // "x,y" -> { pixels, fg, bg }
+  let px = 4; // size of one tile pixel, in device pixels
+
+  function drawCell(x, y) {
+    const size = px * SIZE, left = x * size, top = y * size;
+    const tile = tiles.get(`${x},${y}`);
+    ctx.fillStyle = tile ? tile.bg : '#ffffff';
+    ctx.fillRect(left, top, size, size);
+    if (tile) {
+      ctx.fillStyle = tile.fg;
+      tile.pixels.forEach((on, i) => {
+        if (on) ctx.fillRect(left + (i % SIZE) * px, top + Math.floor(i / SIZE) * px, px, px);
+      });
+    }
+    drawLines(x, y, left, top, size);
+  }
+
+  // Sub-grid size in tiles; 0 or an empty field turns that direction off
+  const subSize = id => Math.max(0, Math.floor(Number($(id).value)) || 0);
+
+  // Each cell owns its top and left edges, so no line is painted twice
+  function drawLines(x, y, left, top, size) {
+    const main = $('lines').checked ? 'rgba(128, 128, 128, 0.3)' : null; // 70% transparent
+    const sub = 'rgba(255, 40, 40, 0.6)';
+    const show = $('sublines').checked;
+    const w = show ? subSize('subw') : 0, h = show ? subSize('subh') : 0;
+    const leftColor = w && x % w === 0 ? sub : main;
+    const topColor = h && y % h === 0 ? sub : main;
+    const line = (color, ...rect) => {
+      if (!color) return;
+      ctx.fillStyle = color;
+      ctx.fillRect(...rect);
+    };
+    line(topColor, left + 1, top, size - 1, 1);
+    line(leftColor, left, top + 1, 1, size - 1);
+    line(leftColor === sub || topColor === sub ? sub : main, left, top, 1, 1);
+  }
+
+  function redraw() {
+    px = Math.max(1, Math.round($('scale').value * devicePixelRatio));
+    for (let y = 0; y * px * SIZE < canvas.height; y++)
+      for (let x = 0; x * px * SIZE < canvas.width; x++) drawCell(x, y);
+  }
+
+  // Tiles are stored by grid position, so they survive window resizing
+  new ResizeObserver(() => {
+    canvas.width = Math.round(canvas.clientWidth * devicePixelRatio);
+    canvas.height = Math.round(canvas.clientHeight * devicePixelRatio);
+    redraw();
+  }).observe(canvas);
+
+  dragPaint(canvas, e => {
+    const r = canvas.getBoundingClientRect();
+    return {
+      x: Math.floor((e.clientX - r.left) * canvas.width / r.width / (px * SIZE)),
+      y: Math.floor((e.clientY - r.top) * canvas.height / r.height / (px * SIZE))
+    };
+  }, (button, cell) => {
+    if (button === 2) { // copy the pixels and colors back to the panels
+      const tile = tiles.get(`${cell.x},${cell.y}`);
+      // an empty cell resets the editor: blank tile, black on white
+      const source = tile || { pixels: new Array(SIZE * SIZE).fill(0), fg: '#000000', bg: '#FFFFFF' };
+      load(source.pixels.join(''));
+      colorFields.forEach(field => {
+        field.value = source[field.id];
+        setColor(field, field.value);
+      });
+      return null;
+    }
+    return ({ x, y }) => {
+      if (x < 0 || y < 0 || x * px * SIZE >= canvas.width || y * px * SIZE >= canvas.height) return;
+      tiles.set(`${x},${y}`, { pixels: pixels.slice(), fg: colors.fg, bg: colors.bg });
+      drawCell(x, y);
+    };
+  });
+
+  $('lines').addEventListener('change', redraw);
+  $('sublines').addEventListener('change', redraw);
+  $('scale').addEventListener('change', redraw);
+  ['subw', 'subh'].forEach(id => $(id).addEventListener('input', redraw));
+  $('wipe').addEventListener('click', () => { tiles.clear(); redraw(); });
 
   render();
 </script>
